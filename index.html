@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>同朋友食乜好？聚餐選擇器</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang HK", "Microsoft JhengHei", sans-serif;
+      background-color: #f4f7fb;
+      color: #1e293b;
+    }
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.92) translateY(8px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 0.25s ease-out forwards;
+    }
+    @keyframes pulseRoll {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.03); }
+    }
+    .rolling {
+      animation: pulseRoll 0.18s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-16">
+  <div class="max-w-3xl mx-auto px-4 pt-6 sm:pt-8">
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <div>
+        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700 text-xs font-semibold mb-1.5">
+          <span>🧑‍🤝‍🧑</span> 朋友聚餐名單
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+          同朋友食乜好？
+        </h1>
+        <p class="text-sm text-slate-500 mt-0.5">選擇菜系與地區，隨機抽出今晚聚餐去處</p>
+        <p id="syncBadge" class="hidden text-xs font-medium text-emerald-700 mt-1"></p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="openAddBtn" type="button" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white text-sm font-semibold shadow-sm transition cursor-pointer">
+          <span>＋</span> 新增餐廳
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Picker Hero -->
+    <section class="bg-white rounded-3xl border border-indigo-100 shadow-sm p-5 sm:p-6 mb-6">
+      <!-- Cuisine Filter -->
+      <div class="mb-4">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">1. 想吃哪一類？</span>
+          <span id="matchCount" class="text-xs font-semibold text-indigo-600">0 間符合</span>
+        </div>
+        <div id="cuisineChips" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <!-- Area Filter -->
+      <div class="mb-5">
+        <span class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">2. 在哪一區？</span>
+        <div id="areaChips" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex flex-col sm:flex-row gap-3">
+        <button id="spinBtn" type="button" class="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-teal-500 hover:from-indigo-700 hover:to-teal-600 active:scale-[0.99] text-white text-base font-bold shadow-md shadow-indigo-200 transition cursor-pointer">
+          <span>🎲</span> 幫我們抽一間！
+        </button>
+        <button id="clearFiltersBtn" type="button" class="px-4 py-3 rounded-2xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-sm font-semibold transition cursor-pointer">
+          重設篩選
+        </button>
+      </div>
+
+      <!-- Rolling Banner -->
+      <div id="rollingBanner" class="hidden mt-4 p-4 rounded-2xl bg-indigo-50 border border-indigo-200 text-center rolling">
+        <p class="text-xs font-semibold text-indigo-600 mb-1">抽籤中⋯⋯</p>
+        <p id="rollingName" class="text-xl font-extrabold text-slate-900">...</p>
+      </div>
+    </section>
+
+    <!-- Last Decision Strip -->
+    <div id="historyBar" class="hidden mb-6 px-4 py-3 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-between gap-3">
+      <div class="min-w-0">
+        <span class="text-xs font-semibold text-teal-700">上次決定：</span>
+        <span id="historyText" class="text-sm font-bold text-slate-800 truncate"></span>
+      </div>
+      <button id="clearHistoryBtn" type="button" class="text-xs text-teal-700 hover:text-teal-900 font-medium shrink-0 cursor-pointer">清除</button>
+    </div>
+
+    <!-- Restaurant List -->
+    <section>
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 class="text-lg font-bold text-slate-900">口袋餐廳清單</h2>
+        <div class="flex items-center gap-2">
+          <input id="searchInput" type="search" placeholder="搜尋店名、地區或備註..." class="w-40 sm:w-52 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+          <button id="refreshSheetBtn" type="button" class="hidden text-xs text-emerald-700 hover:text-emerald-900 font-semibold whitespace-nowrap cursor-pointer">↻ 同步</button>
+          <button id="resetSampleBtn" type="button" class="text-xs text-slate-400 hover:text-slate-600 underline whitespace-nowrap cursor-pointer">還原預設</button>
+        </div>
+      </div>
+
+      <div id="restaurantGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+      <div id="emptyState" class="hidden text-center py-12 bg-white rounded-3xl border border-dashed border-slate-200">
+        <p class="text-3xl mb-2">🍽️</p>
+        <p class="text-sm font-semibold text-slate-700">找不到符合條件的餐廳</p>
+        <p class="text-xs text-slate-400 mt-1">試著放寬篩選條件，或點選「＋ 新增餐廳」加入新店</p>
+      </div>
+    </section>
+
+    <p class="text-center text-xs text-slate-400 mt-8">
+      資料會自動儲存在本機瀏覽器；連結 Google Sheet CSV 後即可與朋友即時同步最新清單。
+    </p>
+  </div>
+
+  <!-- Result Popup Modal -->
+  <div id="resultModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-indigo-100 overflow-hidden animate-pop">
+      <div class="bg-gradient-to-r from-indigo-600 to-teal-500 px-6 py-5 text-white relative">
+        <button id="closeResultBtn" type="button" aria-label="關閉" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white font-bold cursor-pointer">✕</button>
+        <p class="text-xs font-semibold uppercase tracking-wider text-indigo-100 mb-1">🎉 今次就去呢間！</p>
+        <h3 id="resName" class="text-2xl font-extrabold leading-tight"></h3>
+        <div class="flex flex-wrap items-center gap-2 mt-2 text-xs font-semibold">
+          <span id="resCuisine" class="px-2.5 py-0.5 rounded-full bg-white/20"></span>
+          <span id="resArea" class="px-2.5 py-0.5 rounded-full bg-white/20"></span>
+          <span id="resPrice" class="px-2.5 py-0.5 rounded-full bg-white/20"></span>
+        </div>
+      </div>
+
+      <div class="p-6">
+        <div id="resNoteWrap" class="mb-5 p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+          <p class="text-xs font-bold text-slate-400 mb-1">備註</p>
+          <p id="resNote" class="text-sm text-slate-700 font-medium"></p>
+        </div>
+
+        <div class="flex gap-2.5">
+          <button id="confirmEatBtn" type="button" class="flex-1 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition cursor-pointer">
+            ✅ 就決定呢間！
+          </button>
+          <button id="rerollBtn" type="button" class="px-4 py-3 rounded-2xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-sm font-bold transition cursor-pointer">
+            🎲 再抽
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Modal -->
+  <div id="formModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-pop max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+        <h3 id="formTitle" class="text-lg font-extrabold text-slate-900">新增餐廳</h3>
+        <button id="closeFormBtn" type="button" aria-label="關閉" class="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer">✕</button>
+      </div>
+
+      <form id="restaurantForm" class="p-6 space-y-4">
+        <input type="hidden" id="editId" />
+
+        <div>
+          <label for="inputName" class="block text-xs font-bold text-slate-600 mb-1">餐廳名稱 *</label>
+          <input id="inputName" type="text" required placeholder="例如：魚一" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="inputCuisine" class="block text-xs font-bold text-slate-600 mb-1">菜系 *</label>
+            <select id="inputCuisine" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400">
+              <option value="日式">日式</option>
+              <option value="韓式">韓式</option>
+              <option value="中／港">中／港</option>
+              <option value="西式">西式</option>
+              <option value="泰／越">泰／越</option>
+              <option value="廢水／甜品">廢水／甜品</option>
+              <option value="其他">其他</option>
+            </select>
+          </div>
+          <div>
+            <label for="inputArea" class="block text-xs font-bold text-slate-600 mb-1">地區 *</label>
+            <select id="inputArea" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400">
+              <option value="元朗">元朗</option>
+              <option value="雞地">雞地</option>
+              <option value="天水">天水</option>
+              <option value="YOHO">YOHO</option>
+              <option value="旺角">旺角</option>
+              <option value="多區">多區</option>
+              <option value="其他">其他</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="inputPrice" class="block text-xs font-bold text-slate-600 mb-1">價位</label>
+          <select id="inputPrice" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400">
+            <option value="$">$（平價）</option>
+            <option value="$$" selected>$$（適中）</option>
+            <option value="$$$">$$$（豪食）</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="inputNote" class="block text-xs font-bold text-slate-600 mb-1">備註</label>
+          <input id="inputNote" type="text" placeholder="例如：貓cafe、必叫招牌菜" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+        </div>
+
+        <div class="flex gap-2.5 pt-2">
+          <button id="deleteInFormBtn" type="button" class="hidden px-4 py-2.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-sm font-semibold cursor-pointer">
+            刪除
+          </button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-sm transition cursor-pointer">
+            儲存
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-900 text-white text-sm font-medium shadow-lg"></div>
+
+  <script>
+    // 將你的 Google Sheet 發佈 CSV 網址貼在兩個引號中間，朋友打開網址都會自動同步同一份清單
+    const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vS5T49B_xJkj86tIZCy4dYOriyxlq-TnxY-axy7p7D8X_dvBIbSPM5LsMRvWeAAI37yTyvU6ApK7dPr/pub?output=csv';
+
+    const STORAGE_KEY = 'friends_food_picker_v1';
+    const HISTORY_KEY = 'friends_food_last_v1';
+
+    const CUISINES = ['全部', '日式', '韓式', '中／港', '西式', '泰／越', '廢水／甜品', '其他'];
+    const AREAS = ['全部', '元朗', '雞地', '天水', 'YOHO', '旺角', '多區'];
+
+    const SAMPLE_RESTAURANTS = [
+      { id: 'f1', name: 'Sushiro', cuisine: '日式', area: '多區', price: '$$', note: '' },
+      { id: 'f2', name: '元氣', cuisine: '日式', area: '多區', price: '$$', note: '' },
+      { id: 'f3', name: '東屋台', cuisine: '日式', area: '天水', price: '$$', note: '' },
+      { id: 'f4', name: '魚一', cuisine: '日式', area: '元朗', price: '$$', note: '' },
+      { id: 'f5', name: '大阪', cuisine: '日式', area: '元朗', price: '$$', note: '' },
+      { id: 'f6', name: '韓奶奶伴飯', cuisine: '韓式', area: '雞地', price: '$$', note: '' },
+      { id: 'f7', name: '雲川', cuisine: '中／港', area: '多區', price: '$', note: '' },
+      { id: 'f8', name: '豆漿大王', cuisine: '中／港', area: 'YOHO', price: '$', note: '' },
+      { id: 'f9', name: '爽爽麵店', cuisine: '中／港', area: '雞地', price: '$', note: '' },
+      { id: 'f10', name: '嚐 雞湯', cuisine: '中／港', area: '雞地', price: '$$', note: '' },
+      { id: 'f11', name: '好到底', cuisine: '中／港', area: '元朗', price: '$$', note: '' },
+      { id: 'f12', name: '大飯糖', cuisine: '中／港', area: '元朗', price: '$$', note: '' },
+      { id: 'f13', name: '鳳鳴居', cuisine: '中／港', area: '旺角', price: '$$', note: '' },
+      { id: 'f14', name: 'M記', cuisine: '西式', area: '多區', price: '$', note: '' },
+      { id: 'f15', name: 'SUBWAY', cuisine: '西式', area: '多區', price: '$', note: '' },
+      { id: 'f16', name: 'IKEA', cuisine: '西式', area: '多區', price: '$', note: '' },
+      { id: 'f17', name: '安娜餐廳', cuisine: '西式', area: '元朗', price: '$$', note: '' },
+      { id: 'f18', name: 'urban cafe', cuisine: '西式', area: '多區', price: '$$', note: '貓cafe' },
+      { id: 'f19', name: '芭提雅', cuisine: '泰／越', area: '雞地', price: '$$', note: '' },
+      { id: 'f20', name: '越男仔', cuisine: '泰／越', area: '雞地', price: '$$', note: '' },
+      { id: 'f21', name: '錦麗', cuisine: '泰／越', area: 'YOHO', price: '$$', note: '' },
+      { id: 'f22', name: 'le jus 果汁', cuisine: '廢水／甜品', area: '多區', price: '$', note: '' },
+      { id: 'f23', name: '天仁', cuisine: '廢水／甜品', area: '多區', price: '$', note: '' },
+      { id: 'f24', name: '一糖甜品', cuisine: '廢水／甜品', area: '天水', price: '$', note: '' },
+      { id: 'f25', name: '日出茶太', cuisine: '廢水／甜品', area: '天水', price: '$', note: '' },
+    ];
+
+    let state = {
+      restaurants: [],
+      selectedCuisine: '全部',
+      selectedArea: '全部',
+      search: '',
+      currentPick: null,
+      rollTimer: null,
+      lastPick: null,
+    };
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        state.restaurants = raw ? JSON.parse(raw) : SAMPLE_RESTAURANTS.map(r => ({ ...r }));
+      } catch (e) {
+        state.restaurants = SAMPLE_RESTAURANTS.map(r => ({ ...r }));
+      }
+      try {
+        const h = localStorage.getItem(HISTORY_KEY);
+        state.lastPick = h ? JSON.parse(h) : null;
+      } catch (e) {
+        state.lastPick = null;
+      }
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.restaurants));
+      } catch (e) {}
+    }
+
+    function saveHistory(entry) {
+      state.lastPick = entry;
+      try {
+        if (entry) localStorage.setItem(HISTORY_KEY, JSON.stringify(entry));
+        else localStorage.removeItem(HISTORY_KEY);
+      } catch (e) {}
+      renderHistory();
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getAreaBadgeClass(area) {
+      if (area === '元朗') return 'bg-sky-50 text-sky-700 border border-sky-200';
+      if (area === '雞地') return 'bg-amber-50 text-amber-700 border border-amber-200';
+      if (area === '天水') return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+      if (area === 'YOHO') return 'bg-violet-50 text-violet-700 border border-violet-200';
+      if (area === '旺角') return 'bg-rose-50 text-rose-700 border border-rose-200';
+      return 'bg-slate-100 text-slate-600 border border-slate-200';
+    }
+
+    function getFilteredRestaurants() {
+      const q = state.search.trim().toLowerCase();
+      return state.restaurants.filter(r => {
+        const okCuisine = state.selectedCuisine === '全部' || r.cuisine === state.selectedCuisine;
+        const okArea = state.selectedArea === '全部' || r.area === state.selectedArea;
+        const okSearch = !q || r.name.toLowerCase().includes(q) || (r.area || '').toLowerCase().includes(q) || (r.note || '').toLowerCase().includes(q) || r.cuisine.toLowerCase().includes(q);
+        return okCuisine && okArea && okSearch;
+      });
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add('hidden'), 2200);
+    }
+
+    function renderChips() {
+      const cWrap = document.getElementById('cuisineChips');
+      cWrap.innerHTML = CUISINES.map(c => {
+        const active = state.selectedCuisine === c;
+        return `<button type="button" data-cuisine="${escapeHtml(c)}" class="px-3.5 py-2 rounded-xl text-sm font-semibold transition cursor-pointer ${
+          active
+            ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-200'
+            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+        }">${escapeHtml(c)}</button>`;
+      }).join('');
+
+      const aWrap = document.getElementById('areaChips');
+      aWrap.innerHTML = AREAS.map(a => {
+        const active = state.selectedArea === a;
+        const label = a === '全部' ? '全部地區' : `📍 ${a}`;
+        return `<button type="button" data-area="${escapeHtml(a)}" class="px-3.5 py-2 rounded-xl text-sm font-semibold transition cursor-pointer ${
+          active
+            ? 'bg-slate-900 text-white shadow-sm'
+            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+        }">${label}</button>`;
+      }).join('');
+
+      cWrap.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedCuisine = btn.dataset.cuisine;
+          render();
+        });
+      });
+      aWrap.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedArea = btn.dataset.area;
+          render();
+        });
+      });
+    }
+
+    function renderHistory() {
+      const bar = document.getElementById('historyBar');
+      const txt = document.getElementById('historyText');
+      if (!state.lastPick) {
+        bar.classList.add('hidden');
+        return;
+      }
+      txt.textContent = `${state.lastPick.name}（${state.lastPick.area}）`;
+      bar.classList.remove('hidden');
+    }
+
+    function renderList() {
+      const list = getFilteredRestaurants();
+      const grid = document.getElementById('restaurantGrid');
+      const empty = document.getElementById('emptyState');
+      document.getElementById('matchCount').textContent = `${list.length} 間符合`;
+
+      if (list.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      grid.innerHTML = list.map(r => `
+        <article class="bg-white rounded-2xl border border-slate-200 hover:border-indigo-300 shadow-sm p-4 transition flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-start justify-between gap-2">
+              <h3 class="font-bold text-slate-900 leading-snug">${escapeHtml(r.name)}</h3>
+              <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 shrink-0">${escapeHtml(r.cuisine)}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 mt-2.5">
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-bold ${getAreaBadgeClass(r.area)}">📍 ${escapeHtml(r.area || '多區')}</span>
+              ${r.note ? `<span class="text-xs text-slate-500 bg-slate-50 border border-slate-100 px-2 py-0.5 rounded-lg">${escapeHtml(r.note)}</span>` : ''}
+            </div>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+            <span class="text-xs font-bold text-slate-400">${escapeHtml(r.price || '$$')}</span>
+            <div class="flex items-center gap-2">
+              <button type="button" data-pick-id="${escapeHtml(r.id)}" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold cursor-pointer">揀呢間</button>
+              <button type="button" data-edit-id="${escapeHtml(r.id)}" class="px-2.5 py-1 rounded-lg hover:bg-slate-100 text-slate-500 text-xs font-semibold cursor-pointer">編輯</button>
+            </div>
+          </div>
+        </article>
+      `).join('');
+
+      grid.querySelectorAll('[data-edit-id]').forEach(btn => {
+        btn.addEventListener('click', () => openFormModal(btn.dataset.editId));
+      });
+      grid.querySelectorAll('[data-pick-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = state.restaurants.find(x => x.id === btn.dataset.pickId);
+          if (item) showResultModal(item);
+        });
+      });
+    }
+
+    function render() {
+      renderChips();
+      renderList();
+      renderHistory();
+    }
+
+    function spinPick() {
+      const pool = getFilteredRestaurants();
+      if (pool.length === 0) {
+        showToast('找不到符合條件的餐廳，試著放寬條件');
+        return;
+      }
+      if (state.rollTimer) clearInterval(state.rollTimer);
+
+      const banner = document.getElementById('rollingBanner');
+      const rollName = document.getElementById('rollingName');
+      banner.classList.remove('hidden');
+
+      let ticks = 0;
+      const totalTicks = pool.length === 1 ? 1 : 10;
+      state.rollTimer = setInterval(() => {
+        const temp = pool[Math.floor(Math.random() * pool.length)];
+        rollName.textContent = temp.name;
+        ticks++;
+        if (ticks >= totalTicks) {
+          clearInterval(state.rollTimer);
+          state.rollTimer = null;
+          banner.classList.add('hidden');
+          let chosen = pool[Math.floor(Math.random() * pool.length)];
+          if (pool.length > 1 && state.currentPick && chosen.id === state.currentPick.id) {
+            chosen = pool[(pool.indexOf(chosen) + 1) % pool.length];
+          }
+          showResultModal(chosen);
+        }
+      }, 65);
+    }
+
+    function showResultModal(item) {
+      state.currentPick = item;
+      document.getElementById('resName').textContent = item.name;
+      document.getElementById('resCuisine').textContent = item.cuisine;
+      document.getElementById('resArea').textContent = `📍 ${item.area || '多區'}`;
+      document.getElementById('resPrice').textContent = item.price || '$$';
+
+      const noteWrap = document.getElementById('resNoteWrap');
+      if (item.note) {
+        document.getElementById('resNote').textContent = item.note;
+        noteWrap.classList.remove('hidden');
+      } else {
+        noteWrap.classList.add('hidden');
+      }
+
+      document.getElementById('resultModal').classList.remove('hidden');
+    }
+
+    function openFormModal(editId = null) {
+      const modal = document.getElementById('formModal');
+      const title = document.getElementById('formTitle');
+      const delBtn = document.getElementById('deleteInFormBtn');
+      document.getElementById('restaurantForm').reset();
+      document.getElementById('editId').value = editId || '';
+
+      if (editId) {
+        const item = state.restaurants.find(r => r.id === editId);
+        if (!item) return;
+        title.textContent = '編輯餐廳';
+        document.getElementById('inputName').value = item.name;
+        document.getElementById('inputCuisine').value = item.cuisine;
+        document.getElementById('inputArea').value = item.area || '多區';
+        document.getElementById('inputPrice').value = item.price || '$$';
+        document.getElementById('inputNote').value = item.note || '';
+        delBtn.classList.remove('hidden');
+      } else {
+        title.textContent = '新增餐廳';
+        delBtn.classList.add('hidden');
+      }
+      modal.classList.remove('hidden');
+    }
+
+    // Bind Events
+    document.getElementById('spinBtn').addEventListener('click', spinPick);
+    document.getElementById('rerollBtn').addEventListener('click', () => {
+      document.getElementById('resultModal').classList.add('hidden');
+      spinPick();
+    });
+    document.getElementById('closeResultBtn').addEventListener('click', () => {
+      document.getElementById('resultModal').classList.add('hidden');
+    });
+    document.getElementById('confirmEatBtn').addEventListener('click', () => {
+      if (state.currentPick) {
+        saveHistory({ name: state.currentPick.name, area: state.currentPick.area || '多區' });
+        showToast(`就決定「${state.currentPick.name}」！`);
+      }
+      document.getElementById('resultModal').classList.add('hidden');
+    });
+
+    document.getElementById('clearFiltersBtn').addEventListener('click', () => {
+      state.selectedCuisine = '全部';
+      state.selectedArea = '全部';
+      state.search = '';
+      document.getElementById('searchInput').value = '';
+      render();
+    });
+
+    document.getElementById('searchInput').addEventListener('input', e => {
+      state.search = e.target.value;
+      renderList();
+    });
+
+    document.getElementById('clearHistoryBtn').addEventListener('click', () => saveHistory(null));
+
+    document.getElementById('openAddBtn').addEventListener('click', () => openFormModal(null));
+    document.getElementById('closeFormBtn').addEventListener('click', () => {
+      document.getElementById('formModal').classList.add('hidden');
+    });
+
+    document.getElementById('restaurantForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const editId = document.getElementById('editId').value;
+      const data = {
+        id: editId || ('f_' + Date.now()),
+        name: document.getElementById('inputName').value.trim(),
+        cuisine: document.getElementById('inputCuisine').value,
+        area: document.getElementById('inputArea').value,
+        price: document.getElementById('inputPrice').value,
+        note: document.getElementById('inputNote').value.trim(),
+      };
+
+      if (editId) {
+        const idx = state.restaurants.findIndex(r => r.id === editId);
+        if (idx !== -1) state.restaurants[idx] = data;
+        showToast('已更新餐廳資料');
+      } else {
+        state.restaurants.unshift(data);
+        showToast('已新增餐廳');
+      }
+
+      saveData();
+      document.getElementById('formModal').classList.add('hidden');
+      render();
+    });
+
+    document.getElementById('deleteInFormBtn').addEventListener('click', () => {
+      const editId = document.getElementById('editId').value;
+      if (!editId) return;
+      state.restaurants = state.restaurants.filter(r => r.id !== editId);
+      saveData();
+      document.getElementById('formModal').classList.add('hidden');
+      render();
+      showToast('已刪除餐廳');
+    });
+
+    document.getElementById('resetSampleBtn').addEventListener('click', () => {
+      state.restaurants = SAMPLE_RESTAURANTS.map(r => ({ ...r }));
+      saveData();
+      render();
+      showToast('已還原預設名單');
+    });
+
+    ['resultModal', 'formModal'].forEach(id => {
+      const m = document.getElementById(id);
+      m.addEventListener('click', e => {
+        if (e.target === m) m.classList.add('hidden');
+      });
+    });
+
+    function parseCsvLine(line) {
+      const result = [];
+      let current = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            current += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === ',' && !inQuotes) {
+          result.push(current.trim());
+          current = '';
+        } else {
+          current += ch;
+        }
+      }
+      result.push(current.trim());
+      return result;
+    }
+
+    async function syncFromSheet(showFeedback = false) {
+      const url = SHEET_CSV_URL.trim();
+      const badge = document.getElementById('syncBadge');
+      const refreshBtn = document.getElementById('refreshSheetBtn');
+      if (!url || !url.startsWith('https://')) {
+        badge.classList.add('hidden');
+        refreshBtn.classList.add('hidden');
+        return;
+      }
+      refreshBtn.classList.remove('hidden');
+      try {
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}_t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const rawText = (await res.text()).replace(/^\uFEFF/, '');
+        const lines = rawText.split(/\r?\n/).filter(l => l.trim() !== '');
+        const parsed = [];
+        for (let i = 0; i < lines.length; i++) {
+          const cols = parseCsvLine(lines[i]);
+          const name = (cols[0] || '').trim();
+          if (!name) continue;
+          if (i === 0 && ['name', '餐廳名稱', '餐廳'].includes(name.toLowerCase())) continue;
+          parsed.push({
+            id: 'fs_' + i,
+            name,
+            cuisine: (cols[1] || '其他').trim() || '其他',
+            area: (cols[2] || '多區').trim() || '多區',
+            price: (cols[3] || '$$').trim() || '$$',
+            note: (cols[4] || '').trim(),
+          });
+        }
+        if (parsed.length > 0) {
+          state.restaurants = parsed;
+          saveData();
+          badge.textContent = `☁️ 已同步雲端名單（${parsed.length} 間餐廳）`;
+          badge.classList.remove('hidden');
+          render();
+          if (showFeedback) showToast(`已同步最新名單（${parsed.length} 間）`);
+        }
+      } catch (err) {
+        badge.textContent = '⚠️ 暫時未能同步雲端名單，顯示本機備份';
+        badge.classList.remove('hidden');
+        if (showFeedback) showToast('同步失敗，請檢查 CSV 網址');
+      }
+    }
+
+    document.getElementById('refreshSheetBtn').addEventListener('click', () => syncFromSheet(true));
+
+    // Init
+    loadData();
+    render();
+    syncFromSheet(false);
+  </script>
+</body>
+</html>
